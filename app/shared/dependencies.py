@@ -1,3 +1,3 @@
-from app.db.session import get_session
+from app.db.session import get_db
 
-__all__ = ["get_session"]
+__all__ = ["get_db"]
