@@ -1,13 +1,18 @@
 from dataclasses import dataclass
+from enum import Enum
 
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.config import Settings, get_settings
-from app.modules.auth.roles import Role
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+class Role(str, Enum):
+    ADMIN = "admin"
+    USER = "user"
 
 
 @dataclass(frozen=True, slots=True)

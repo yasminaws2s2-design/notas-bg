@@ -92,9 +92,7 @@ def test_update_and_delete(service):
     import asyncio
 
     created = asyncio.run(_create(service))
-    updated = asyncio.run(
-        service.update_note("user-1", created.id, NoteUpdate(title="Feira"))
-    )
+    updated = asyncio.run(service.update_note("user-1", created.id, NoteUpdate(title="Feira")))
 
     assert updated.title == "Feira"
     asyncio.run(service.delete_note("user-1", created.id))

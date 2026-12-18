@@ -1,70 +1,34 @@
+from datetime import datetime, timezone
 from uuid import UUID
 
-import asyncpg
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-CREATE_NOTES = """
-CREATE TABLE IF NOT EXISTS notes (
-    id UUID PRIMARY KEY,
-    owner_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    body TEXT NOT NULL DEFAULT '',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-)
-"""
-
-CREATE_NOTES_OWNER_INDEX = """
-CREATE INDEX IF NOT EXISTS notes_owner_id_idx ON notes (owner_id)
-"""
-
-NOTE_COLUMNS = "id, owner_id, title, body, created_at, updated_at"
+from app.modules.notes.models import Note
 
 
 class NoteRepository:
-    def __init__(self, pool: asyncpg.Pool) -> None:
-        self._pool = pool
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
 
-    async def ensure_schema(self) -> None:
-        await self._pool.execute(CREATE_NOTES)
-        await self._pool.execute(CREATE_NOTES_OWNER_INDEX)
+    async def create(self, note_id: UUID, owner_id: str, title: str, body: str) -> Note:
+        note = Note(id=note_id, owner_id=owner_id, title=title, body=body)
+        self._session.add(note)
+        await self._session.commit()
+        await self._session.refresh(note)
+        return note
 
-    async def create(self, note_id: UUID, owner_id: str, title: str, body: str) -> asyncpg.Record:
-        row = await self._pool.fetchrow(
-            f"""
-            INSERT INTO notes (id, owner_id, title, body)
-            VALUES ($1, $2, $3, $4)
-            RETURNING {NOTE_COLUMNS}
-            """,
-            note_id,
-            owner_id,
-            title,
-            body,
+    async def list_by_owner(self, owner_id: str) -> list[Note]:
+        result = await self._session.scalars(
+            select(Note).where(Note.owner_id == owner_id).order_by(Note.created_at.desc())
         )
-        if row is None:
-            raise RuntimeError("Falha ao criar a nota")
-        return row
+        return list(result.all())
 
-    async def list_by_owner(self, owner_id: str) -> list[asyncpg.Record]:
-        return await self._pool.fetch(
-            f"""
-            SELECT {NOTE_COLUMNS}
-            FROM notes
-            WHERE owner_id = $1
-            ORDER BY created_at DESC
-            """,
-            owner_id,
+    async def get_by_id(self, note_id: UUID, owner_id: str) -> Note | None:
+        result = await self._session.scalars(
+            select(Note).where(Note.id == note_id, Note.owner_id == owner_id)
         )
-
-    async def get_by_id(self, note_id: UUID, owner_id: str) -> asyncpg.Record | None:
-        return await self._pool.fetchrow(
-            f"""
-            SELECT {NOTE_COLUMNS}
-            FROM notes
-            WHERE id = $1 AND owner_id = $2
-            """,
-            note_id,
-            owner_id,
-        )
+        return result.one_or_none()
 
     async def update(
         self,
@@ -72,27 +36,23 @@ class NoteRepository:
         owner_id: str,
         title: str | None,
         body: str | None,
-    ) -> asyncpg.Record | None:
-        return await self._pool.fetchrow(
-            f"""
-            UPDATE notes
-            SET
-                title = COALESCE($3, title),
-                body = COALESCE($4, body),
-                updated_at = NOW()
-            WHERE id = $1 AND owner_id = $2
-            RETURNING {NOTE_COLUMNS}
-            """,
-            note_id,
-            owner_id,
-            title,
-            body,
-        )
+    ) -> Note | None:
+        note = await self.get_by_id(note_id, owner_id)
+        if note is None:
+            return None
+        if title is not None:
+            note.title = title
+        if body is not None:
+            note.body = body
+        note.updated_at = datetime.now(timezone.utc)
+        await self._session.commit()
+        await self._session.refresh(note)
+        return note
 
     async def delete(self, note_id: UUID, owner_id: str) -> bool:
-        result = await self._pool.execute(
-            "DELETE FROM notes WHERE id = $1 AND owner_id = $2",
-            note_id,
-            owner_id,
-        )
-        return result == "DELETE 1"
+        note = await self.get_by_id(note_id, owner_id)
+        if note is None:
+            return False
+        await self._session.delete(note)
+        await self._session.commit()
+        return True

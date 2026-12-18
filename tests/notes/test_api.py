@@ -1,8 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from app.modules.auth.dependencies import CurrentUser, verify_token
-from app.modules.auth.roles import Role
+from app.core.security import CurrentUser, Role, verify_token
 from app.modules.notes.router import get_note_service
 from app.modules.notes.service import NoteService
 

@@ -15,11 +15,8 @@ from app.core.config import get_settings
 get_settings.cache_clear()
 
 
-class FakePool:
-    async def execute(self, *args, **kwargs):
-        return None
-
-    async def close(self) -> None:
+class FakeEngine:
+    async def dispose(self) -> None:
         return None
 
 
@@ -30,13 +27,17 @@ class FakeHttpClient:
 
 @pytest.fixture
 def client(monkeypatch):
-    async def create_pool(settings):
-        return FakePool()
+    def create_engine(settings):
+        return FakeEngine()
+
+    def create_session_factory(engine):
+        return object()
 
     def create_http_client(settings):
         return FakeHttpClient()
 
-    monkeypatch.setattr("app.main.create_pool", create_pool)
+    monkeypatch.setattr("app.main.create_engine", create_engine)
+    monkeypatch.setattr("app.main.create_session_factory", create_session_factory)
     monkeypatch.setattr("app.main.create_http_client", create_http_client)
 
     from app.main import create_app

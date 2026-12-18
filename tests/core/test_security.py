@@ -4,8 +4,7 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.config import get_settings
-from app.modules.auth.dependencies import CurrentUser, require_roles, verify_token
-from app.modules.auth.roles import Role
+from app.core.security import CurrentUser, Role, require_roles, verify_token
 
 
 def _token(secret: str, algorithm: str, **claims) -> str:
@@ -44,7 +43,7 @@ def test_verify_token_rejects_invalid_signature():
     settings = get_settings()
     credentials = HTTPAuthorizationCredentials(
         scheme="Bearer",
-        credentials=_token("outro-segredo", settings.jwt_algorithm, sub="user-1", roles=["user"]),
+        credentials=_token("outro-segredo-invalido-1234567890", settings.jwt_algorithm, sub="user-1", roles=["user"]),
     )
 
     with pytest.raises(HTTPException) as exc:
